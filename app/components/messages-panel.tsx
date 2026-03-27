@@ -207,8 +207,10 @@ export function MessagesPanel({ accountId, mailboxId }: MessagesPanelProps) {
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
   }
 
-  const truncate = (str: string, len: number) =>
-    str.length > len ? str.slice(0, len) + '...' : str
+  const truncate = (str: string | null | undefined, len: number) => {
+    if (!str) return '(no subject)';
+    return str.length > len ? str.slice(0, len) + '...' : str;
+  }
 
   return (
     <Card>

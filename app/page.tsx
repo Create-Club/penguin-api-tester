@@ -15,7 +15,7 @@ import { ThreadsPanel } from "@/app/components/threads-panel";
 import { SearchPanel } from "@/app/components/search-panel";
 import { SendPanel } from "@/app/components/send-panel";
 import { WebSocketPanel } from "@/app/components/websocket-panel";
-import { ApiLog } from "@/app/components/api-log";
+
 
 export default function DashboardPage() {
   const { user, isAuthenticated, isLoading } = useAuth();
@@ -82,7 +82,7 @@ export default function DashboardPage() {
   );
 
   return (
-    <div className="flex flex-col min-h-screen pb-12">
+    <div className="flex flex-col min-h-screen">
       {/* Fixed header */}
       <header className="sticky top-0 z-30 border-b bg-background/95 backdrop-blur">
         <div className="flex items-center justify-between px-6 py-3">
@@ -225,8 +225,6 @@ export default function DashboardPage() {
         )}
       </main>
 
-      {/* API Log (sticky at bottom) */}
-      <ApiLog />
     </div>
   );
 }

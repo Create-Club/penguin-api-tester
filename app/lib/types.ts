@@ -35,7 +35,7 @@ export interface UserProfile {
 
 // ── Accounts ─────────────────────────────────────────────
 
-export type SyncStatus = "pending" | "active" | "error" | "paused";
+export type SyncStatus = "pending" | "connecting" | "initial_sync" | "active" | "error" | "disabled";
 
 export interface Account {
   id: string;
@@ -43,11 +43,34 @@ export interface Account {
   displayName: string | null;
   provider: "gmail" | "outlook" | string;
   authType: "oauth2" | "password";
+  syncLookbackDays: number;
   syncStatus: SyncStatus;
   lastSyncAt: string | null;
   lastError: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface SyncProgress {
+  phase: string;
+  totalMailboxes: number;
+  syncedMailboxes: number;
+  totalMessages: number;
+  syncedMessages: number;
+  updatedAt: string;
+}
+
+export interface AccountDetail extends Account {
+  syncProgress: SyncProgress | null;
+}
+
+export interface UpdateAccountSettingsRequest {
+  syncLookbackDays: number;
+}
+
+export interface UpdateAccountSettingsResponse {
+  id: string;
+  syncLookbackDays: number;
 }
 
 // ── Mailboxes ────────────────────────────────────────────

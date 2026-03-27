@@ -6,6 +6,9 @@ import type {
   RefreshRequest,
   UserProfile,
   Account,
+  AccountDetail,
+  UpdateAccountSettingsRequest,
+  UpdateAccountSettingsResponse,
   Mailbox,
   MailboxDetail,
   MessageSummary,
@@ -284,7 +287,7 @@ export async function listAccounts() {
 }
 
 export async function getAccount(id: string) {
-  return apiFetch<Account>("GET", `/api/accounts/${id}`);
+  return apiFetch<AccountDetail>("GET", `/api/accounts/${id}`);
 }
 
 export async function deleteAccount(id: string) {
@@ -293,6 +296,10 @@ export async function deleteAccount(id: string) {
 
 export async function triggerSync(id: string) {
   return apiFetch<{ message: string }>("POST", `/api/accounts/${id}/sync`);
+}
+
+export async function updateAccountSettings(id: string, settings: UpdateAccountSettingsRequest) {
+  return apiFetch<UpdateAccountSettingsResponse>("PATCH", `/api/accounts/${id}/settings`, { body: settings });
 }
 
 // ── Mailboxes ────────────────────────────────────────────

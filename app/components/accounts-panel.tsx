@@ -30,8 +30,9 @@ import {
   AlertDialogCancel,
 } from "@/components/ui/alert-dialog";
 import { toast } from "sonner";
+import { Input } from "@/components/ui/input";
 import * as api from "@/app/lib/api";
-import type { Account } from "@/app/lib/types";
+import type { Account, AccountDetail } from "@/app/lib/types";
 import { cn } from "@/lib/utils";
 
 const API_BASE = "http://localhost:3001";
@@ -56,8 +57,10 @@ const SYNC_STATUS_VARIANT: Record<
 > = {
   active: { variant: "default", className: "bg-green-600 text-white" },
   pending: { variant: "secondary" },
-  paused: { variant: "outline" },
+  connecting: { variant: "secondary", className: "bg-yellow-600/20 text-yellow-400" },
+  initial_sync: { variant: "secondary", className: "bg-blue-600/20 text-blue-400" },
   error: { variant: "destructive" },
+  disabled: { variant: "outline" },
 };
 
 export function AccountsPanel({
@@ -69,12 +72,14 @@ export function AccountsPanel({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [expandedDetails, setExpandedDetails] = useState<
-    Record<string, unknown>
+    Record<string, AccountDetail>
   >({});
   const [detailLoading, setDetailLoading] = useState<Record<string, boolean>>(
     {}
   );
   const [syncLoading, setSyncLoading] = useState<Record<string, boolean>>({});
+  const [lookbackEditing, setLookbackEditing] = useState<Record<string, string>>({});
+  const [lookbackSaving, setLookbackSaving] = useState<Record<string, boolean>>({});
 
   const fetchAccounts = useCallback(async () => {
     setLoading(true);
@@ -145,6 +150,27 @@ export function AccountsPanel({
     }
   };
 
+  const handleUpdateLookback = async (id: string) => {
+    const val = parseInt(lookbackEditing[id], 10);
+    if (isNaN(val) || val < 1 || val > 3650) {
+      toast.error("Lookback days must be between 1 and 3650");
+      return;
+    }
+    setLookbackSaving((prev) => ({ ...prev, [id]: true }));
+    try {
+      const res = await api.updateAccountSettings(id, { syncLookbackDays: val });
+      toast.success(`Lookback updated to ${res.data.syncLookbackDays} days`);
+      // Refresh accounts list and details
+      fetchAccounts();
+      const detailRes = await api.getAccount(id);
+      setExpandedDetails((prev) => ({ ...prev, [id]: detailRes.data }));
+    } catch (err) {
+      toast.error(`Failed to update: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setLookbackSaving((prev) => ({ ...prev, [id]: false }));
+    }
+  };
+
   function formatDate(dateStr: string | null): string {
     if (!dateStr) return "--";
     return new Date(dateStr).toLocaleString();
@@ -194,6 +220,7 @@ export function AccountsPanel({
               <TableRow>
                 <TableHead>Email</TableHead>
                 <TableHead>Provider</TableHead>
+                <TableHead>Lookback</TableHead>
                 <TableHead>Sync Status</TableHead>
                 <TableHead>Last Sync</TableHead>
                 <TableHead>Last Error</TableHead>
@@ -225,6 +252,10 @@ export function AccountsPanel({
                     onDelete={() => handleDelete(account.id)}
                     expandedData={expandedDetails[account.id]}
                     formatDate={formatDate}
+                    lookbackValue={lookbackEditing[account.id]}
+                    lookbackSaving={!!lookbackSaving[account.id]}
+                    onLookbackChange={(val) => setLookbackEditing((prev) => ({ ...prev, [account.id]: val }))}
+                    onLookbackSave={() => handleUpdateLookback(account.id)}
                   />
                 );
               })}
@@ -249,6 +280,10 @@ function AccountRow({
   onDelete,
   expandedData,
   formatDate,
+  lookbackValue,
+  lookbackSaving,
+  onLookbackChange,
+  onLookbackSave,
 }: {
   account: Account;
   statusStyle: { variant: "default" | "secondary" | "destructive" | "outline"; className?: string };
@@ -260,8 +295,12 @@ function AccountRow({
   onToggleDetails: () => void;
   onSync: () => void;
   onDelete: () => void;
-  expandedData: unknown;
+  expandedData: AccountDetail | undefined;
   formatDate: (d: string | null) => string;
+  lookbackValue: string | undefined;
+  lookbackSaving: boolean;
+  onLookbackChange: (val: string) => void;
+  onLookbackSave: () => void;
 }) {
   return (
     <>
@@ -274,6 +313,9 @@ function AccountRow({
       >
         <TableCell className="font-medium">{account.email}</TableCell>
         <TableCell>{account.provider}</TableCell>
+        <TableCell>
+          <Badge variant="outline" className="text-xs">{account.syncLookbackDays}d</Badge>
+        </TableCell>
         <TableCell>
           <Badge
             variant={statusStyle.variant}
@@ -348,10 +390,53 @@ function AccountRow({
 
       {isExpanded && expandedData && (
         <TableRow>
-          <TableCell colSpan={6} className="p-0">
-            <pre className="m-2 max-h-60 overflow-auto rounded-md bg-muted p-3 text-xs">
-              {JSON.stringify(expandedData, null, 2)}
-            </pre>
+          <TableCell colSpan={7} className="p-0">
+            <div className="m-2 space-y-3">
+              {/* Sync Lookback Days Editor */}
+              <div className="flex items-center gap-2 rounded-md bg-muted/50 p-3">
+                <span className="text-xs font-medium whitespace-nowrap">Sync Lookback Days:</span>
+                <Input
+                  type="number"
+                  min={1}
+                  max={3650}
+                  value={lookbackValue ?? String(expandedData.syncLookbackDays)}
+                  onChange={(e: React.ChangeEvent<HTMLInputElement>) => onLookbackChange(e.target.value)}
+                  className="h-7 w-24 text-xs"
+                />
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="h-7 text-xs"
+                  onClick={onLookbackSave}
+                  disabled={lookbackSaving}
+                >
+                  {lookbackSaving ? "Saving..." : "Update"}
+                </Button>
+                <span className="text-xs text-muted-foreground">(1–3650)</span>
+              </div>
+
+              {/* Sync Progress */}
+              {expandedData.syncProgress && (
+                <div className="rounded-md bg-muted/50 p-3 space-y-1">
+                  <p className="text-xs font-medium">Sync Progress</p>
+                  <div className="grid grid-cols-2 gap-x-6 gap-y-1 text-xs">
+                    <span className="text-muted-foreground">Phase:</span>
+                    <Badge variant="outline" className="w-fit text-xs">{expandedData.syncProgress.phase}</Badge>
+                    <span className="text-muted-foreground">Mailboxes:</span>
+                    <span>{expandedData.syncProgress.syncedMailboxes} / {expandedData.syncProgress.totalMailboxes}</span>
+                    <span className="text-muted-foreground">Messages:</span>
+                    <span>{expandedData.syncProgress.syncedMessages} / {expandedData.syncProgress.totalMessages}</span>
+                    <span className="text-muted-foreground">Last updated:</span>
+                    <span>{formatDate(expandedData.syncProgress.updatedAt)}</span>
+                  </div>
+                </div>
+              )}
+
+              {/* Raw JSON */}
+              <pre className="max-h-60 overflow-auto rounded-md bg-muted p-3 text-xs">
+                {JSON.stringify(expandedData, null, 2)}
+              </pre>
+            </div>
           </TableCell>
         </TableRow>
       )}
